@@ -20,8 +20,12 @@ Publicada en [Firefox Add-ons](https://addons.mozilla.org/addon/dm-twitch-raid-b
 
 ## Empaquetar
 
+En Windows, haz doble clic en `crear-zip.cmd`. Crea `dm-twitch-raid-blocker-<versión>.zip` en esta misma carpeta, con la versión de `manifest.json`, listo para subirlo a Firefox Add-ons. No hace falta instalar nada.
+
+Con Node:
+
 ```
-npx web-ext build
+npx web-ext build --ignore-files README.md "crear-zip.*"
 ```
 
 ## Publicar una versión
