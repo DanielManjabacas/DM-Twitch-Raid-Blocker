@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- Fondo rojo DM Soluciones -->
+  <rect width="96" height="96" rx="16" fill="#e10600"/>
+
+  <!-- Escudo blanco -->
+  <path d="M48 12 L76 26 L76 52 Q76 72 48 84 Q20 72 20 52 L20 26 Z"
+        fill="white" opacity="0.15"/>
+  <path d="M48 16 L72 28 L72 52 Q72 70 48 81 Q24 70 24 52 L24 28 Z"
+        fill="white"/>
+
+  <!-- DM en rojo dentro del escudo -->
+  <text x="48" y="60"
+        font-family="Arial Black, Arial, sans-serif"
+        font-weight="900"
+        font-size="26"
+        fill="#e10600"
+        text-anchor="middle"
+        letter-spacing="-1">DM</text>
+
+  <!-- Pequeña línea decorativa inferior -->
+  <rect x="36" y="65" width="24" height="3" rx="1.5" fill="#e10600" opacity="0.4"/>
+</svg>

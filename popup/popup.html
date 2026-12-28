@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DM-Twitch Raid Blocker</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <img src="../icons/icon.svg" alt="Logo DM Soluciones" class="logo" />
+      <div class="title-block">
+        <h1>DM-Twitch Raid Blocker</h1>
+        <p class="subtitle">Bloqueo de raids automático</p>
+      </div>
+    </header>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Protección activa</span>
+      <label class="switch" aria-label="Activar o desactivar la protección">
+        <input type="checkbox" id="toggle" checked />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="status-box" id="status-box">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-text">Protección activada</span>
+    </div>
+
+    <section class="stats">
+      <div class="stat">
+        <span class="stat-value" id="raids-blocked">0</span>
+        <span class="stat-label">Raids bloqueadas</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="redirects-blocked">0</span>
+        <span class="stat-label">Redirecciones evitadas</span>
+      </div>
+    </section>
+
+    <button class="reset-btn" id="reset-btn">Resetear contadores</button>
+
+    <footer class="credits">
+      Traído a ti por <a href="https://dmsolucionesinformaticas.es" target="_blank">Daniel Manjabacas</a><br>
+      © 2025 DM Soluciones Informáticas · Albacete
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
