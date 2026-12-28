@@ -24,6 +24,21 @@ Publicada en [Firefox Add-ons](https://addons.mozilla.org/addon/dm-twitch-raid-b
 npx web-ext build
 ```
 
+## Publicar una versión
+
+1. Sube el número de `version` en `manifest.json` y añade sus novedades en `.github/novedades.json`.
+2. Une los cambios a `main`.
+3. Crea una etiqueta con ese número:
+
+```
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+GitHub valida la extensión y la envía a Mozilla, que la publica cuando la aprueba. También se puede lanzar sin etiqueta desde [Actions](https://github.com/DanielManjabacas/DM-Twitch-Raid-Blocker/actions/workflows/firefox.yml), con «Run workflow» sobre `main`.
+
+Necesita los secretos `AMO_JWT_ISSUER` y `AMO_JWT_SECRET` en el repositorio, con las [claves de la API de Mozilla](https://addons.mozilla.org/developers/addon/api/key/).
+
 ## Licencia
 
 GPL-3.0. Daniel Manjabacas, [DM Soluciones Informáticas](https://dmsolucionesinformaticas.es).
