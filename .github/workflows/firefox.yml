@@ -1,0 +1,74 @@
+name: Firefox Add-ons
+
+# Comprueba la extensión en cada pull request y en main.
+# La envía a Mozilla al subir una etiqueta (v1.1.0) o al pulsar «Run workflow».
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WEB_EXT: web-ext@10.10.0
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Validar
+        run: npx --yes "$WEB_EXT" lint --ignore-files=README.md
+      - name: Empaquetar
+        run: npx --yes "$WEB_EXT" build --ignore-files=README.md
+
+  publicar:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    needs: comprobar
+    runs-on: ubuntu-latest
+    concurrency: publicar-firefox
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Comprobar rama y versión
+        run: |
+          version=$(jq -r .version manifest.json)
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Solo se publica código que ya está en main."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::La etiqueta es $GITHUB_REF_NAME, pero manifest.json dice $version."
+            exit 1
+          fi
+
+      - name: Preparar las novedades de la versión
+        run: |
+          jq --slurpfile m manifest.json \
+            '.[$m[0].version] as $n | if $n then {version: {release_notes: $n}} else {} end' \
+            .github/novedades.json > "$RUNNER_TEMP/amo.json"
+          cat "$RUNNER_TEMP/amo.json"
+
+      - name: Enviar a Mozilla
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::error::Faltan los secretos AMO_JWT_ISSUER y AMO_JWT_SECRET."
+            exit 1
+          fi
+          # Con 0 no espera a la revisión de Mozilla, que puede tardar.
+          npx --yes "$WEB_EXT" sign --channel=listed --approval-timeout=0 \
+            --amo-metadata="$RUNNER_TEMP/amo.json" --ignore-files=README.md
