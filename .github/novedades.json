@@ -1,0 +1,6 @@
+{
+  "1.1.0": {
+    "es-ES": "Corregido el bloqueo de raids: ahora la extensión abandona la raid automáticamente. Se eliminan permisos innecesarios.",
+    "en-US": "Fixed raid blocking: the extension now leaves the raid automatically. Unnecessary permissions removed."
+  }
+}
