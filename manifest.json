@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "DM-Twitch Raid Blocker",
-  "version": "1.0.0",
-  "description": "Bloquea las raids entrantes en Twitch e impide la redirección automática. Por Daniel Manjabacas · DM Soluciones Informáticas.",
+  "version": "1.1.0",
+  "description": "Abandona automáticamente las raids de Twitch para que no te cambien de canal. Por Daniel Manjabacas · DM Soluciones Informáticas.",
   "author": "Daniel Manjabacas — DM Soluciones Informáticas (dmsolucionesinformaticas.es)",
   "homepage_url": "https://dmsolucionesinformaticas.es",
 
@@ -20,10 +20,7 @@
   },
 
   "permissions": [
-    "storage",
-    "tabs",
-    "*://www.twitch.tv/*",
-    "*://irc-ws.chat.twitch.tv/*"
+    "storage"
   ],
 
   "content_scripts": [
@@ -33,10 +30,6 @@
       "run_at": "document_start",
       "all_frames": false
     }
-  ],
-
-  "web_accessible_resources": [
-    "inject/inject.js"
   ],
 
   "browser_specific_settings": {

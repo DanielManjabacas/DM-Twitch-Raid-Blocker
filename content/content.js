@@ -1,61 +1,151 @@
 /**
- * content.js — content script (mundo aislado del extension).
- * Inyecta inject.js en el contexto de la página y gestiona la UI de notificaciones.
+ * content.js — evita que una raid te saque del canal que estás viendo.
+ *
+ * 1. Cuando el canal lanza una raid, Twitch muestra un banner en el chat.
+ *    Se pulsa su botón de abandonar.
+ * 2. Si aun así Twitch cambia de canal (por ejemplo, con el chat cerrado),
+ *    se vuelve al canal anterior.
  */
 (function () {
   'use strict';
 
-  // ─── Inyectar el script en el contexto de la página ───────────────────────
-  function injectScript() {
-    const script = document.createElement('script');
-    script.src = browser.runtime.getURL('inject/inject.js');
-    script.onload = () => script.remove();
-    (document.head || document.documentElement).appendChild(script);
+  const BANNER = '[data-test-selector="raid-banner"]';
+  // Botones que solo ve quien lanza la raid: no se tocan nunca
+  const OWNER_BUTTONS = ['raid-cancel-button', 'raid-now-button'];
+  // Tras abandonar, el mismo botón puede pasar a servir para unirse
+  const JOIN_LABEL = /^(join|unirse|unirme|únete)\b/i;
+  const MAX_ATTEMPTS = 3;
+  const CONFIRM_MS = 1500;
+  const RETURN_COOLDOWN_MS = 30000;
+
+  let enabled = false; // hasta leer la configuración no se actúa
+  let checkTimer = null;
+
+  // ─── Estado de la raid en curso ───────────────────────────────────────────
+  let leaveLabel = null; // texto del botón de abandonar en el idioma del usuario
+  let attempts = 0;
+  let confirmTimer = null;
+  let userDecided = false; // el usuario ha pulsado algo en el banner: manda él
+
+  let lastUrl = window.location.href;
+  let lastReturn = -Infinity;
+
+  function resetRaid() {
+    clearTimeout(confirmTimer);
+    confirmTimer = null;
+    attempts = 0;
+    userDecided = false;
   }
 
-  injectScript();
-
-  // ─── Leer estado guardado y sincronizar con inject.js ─────────────────────
-  let enabled = true;
-
-  browser.storage.local.get('enabled').then((result) => {
-    enabled = result.enabled !== false; // true por defecto
-    syncState();
-  });
-
-  browser.storage.onChanged.addListener((changes) => {
-    if ('enabled' in changes) {
-      enabled = changes.enabled.newValue;
-      syncState();
-    }
-  });
-
-  function syncState() {
-    window.postMessage({ type: 'ANTI_RAID_SET_STATE', enabled }, '*');
+  // ─── Vigilancia ───────────────────────────────────────────────────────────
+  // setTimeout y no requestAnimationFrame: rAF se detiene en segundo plano
+  function scheduleCheck() {
+    if (checkTimer === null) checkTimer = setTimeout(check, 200);
   }
 
-  // ─── Escuchar mensajes desde inject.js ────────────────────────────────────
-  window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+  function check() {
+    clearTimeout(checkTimer);
+    checkTimer = null;
 
-    const { type, raider, viewers, url } = event.data || {};
+    checkNavigation();
 
-    if (type === 'ANTI_RAID_DETECTED') {
-      showRaidNotification(raider, viewers);
-      incrementCounter('raidsBlocked');
+    const banner = document.querySelector(BANNER);
+    if (!banner) {
+      if (confirmTimer === null) resetRaid();
+      return;
+    }
+    if (enabled && !userDecided && confirmTimer === null) leaveRaid(banner);
+  }
+
+  // ─── 1. Abandonar la raid ─────────────────────────────────────────────────
+  function findLeaveButton(banner) {
+    const buttons = [...banner.querySelectorAll('button')];
+    const isOwner = buttons.some((b) => OWNER_BUTTONS.includes(b.getAttribute('data-test-selector')));
+    if (isOwner) return null;
+
+    // Los botones de solo icono (cerrar) no tienen texto
+    const withText = buttons.filter((b) => !b.disabled && labelOf(b));
+    const button = withText.find((b) => b.className.includes('ScCoreButton')) || withText[0];
+    if (!button) return null;
+
+    const label = labelOf(button);
+    if (JOIN_LABEL.test(label) || (leaveLabel && label !== leaveLabel)) return null;
+    return button;
+  }
+
+  function labelOf(button) {
+    return button.textContent.replace(/\d+/g, '').trim(); // sin cuenta atrás
+  }
+
+  function leaveRaid(banner) {
+    if (attempts >= MAX_ATTEMPTS) return;
+    const button = findLeaveButton(banner);
+    if (!button) return;
+
+    attempts += 1;
+    leaveLabel = labelOf(button);
+    const { pathname } = window.location;
+    button.click();
+    confirmTimer = setTimeout(() => confirmLeft(pathname), CONFIRM_MS);
+  }
+
+  function confirmLeft(pathname) {
+    confirmTimer = null;
+    if (window.location.pathname !== pathname) return; // lo trata checkNavigation
+
+    const banner = document.querySelector(BANNER);
+    if (banner && findLeaveButton(banner)) {
+      if (attempts >= MAX_ATTEMPTS) console.warn('[Anti-Raid] El botón de abandonar no responde');
+      scheduleCheck(); // el clic no ha tenido efecto: reintentar
+      return;
     }
 
-    if (type === 'ANTI_RAID_REDIRECT_BLOCKED') {
-      incrementCounter('redirectsBlocked');
-      console.log(`[Anti-Raid] Redirección bloqueada hacia: ${url}`);
+    console.log('[Anti-Raid] Raid abandonada');
+    incrementCounter('raidsBlocked');
+    showRaidNotification('El canal ha lanzado una raid. Te quedas donde estabas.');
+    scheduleCheck();
+  }
+
+  // Los clics de button.click() no son isTrusted; los del usuario sí
+  document.addEventListener('click', (event) => {
+    if (event.isTrusted && event.target instanceof Element && event.target.closest(BANNER)) {
+      userDecided = true;
     }
-  });
+  }, true);
+
+  // ─── 2. Volver si Twitch ha cambiado de canal ─────────────────────────────
+  // Twitch añade ?referrer=raid a la URL de destino
+  function checkNavigation() {
+    const { href } = window.location;
+    if (href === lastUrl) return;
+
+    const previous = new URL(lastUrl);
+    const current = new URL(href);
+    lastUrl = href;
+    if (current.pathname === previous.pathname) return;
+
+    const byRaid = current.searchParams.get('referrer') === 'raid';
+    const joinedByUser = userDecided;
+    resetRaid();
+
+    if (!enabled || !byRaid || joinedByUser) return;
+    if (performance.now() - lastReturn < RETURN_COOLDOWN_MS) return; // evita bucles
+    lastReturn = performance.now();
+
+    console.log(`[Anti-Raid] Salto a ${current.pathname}; volviendo a ${previous.pathname}`);
+    incrementCounter('redirectsBlocked');
+    showRaidNotification('Twitch te ha cambiado de canal por una raid. Volviendo al anterior.');
+
+    history.back();
+    setTimeout(() => {
+      if (window.location.pathname !== previous.pathname) window.location.assign(previous.href);
+    }, 2000);
+  }
 
   // ─── Contador persistente ─────────────────────────────────────────────────
   function incrementCounter(key) {
     browser.storage.local.get(key).then((result) => {
-      const current = result[key] || 0;
-      browser.storage.local.set({ [key]: current + 1 });
+      browser.storage.local.set({ [key]: (result[key] || 0) + 1 });
     });
   }
 
@@ -114,8 +204,6 @@
         line-height: 1;
       }
       #__anti-raid-notification__ .ar-close:hover { color: #efeff1; }
-      #__anti-raid-notification__ .ar-body { margin-bottom: 6px; }
-      #__anti-raid-notification__ .ar-footer { font-size: 11px; color: #adadb8; }
     `;
     document.head.appendChild(style);
   }
@@ -131,11 +219,9 @@
     return el;
   }
 
-  function showRaidNotification(raider, viewers) {
+  function showRaidNotification(message) {
     removeNotification();
     injectStyles();
-
-    const suffix = String(viewers) === '1' ? '' : 'es';
 
     const closeBtn = makeEl('button', { class: 'ar-close', 'aria-label': 'Cerrar', textContent: '✕' });
 
@@ -145,17 +231,8 @@
       closeBtn,
     ]);
 
-    const raiderStrong = makeEl('strong', { textContent: raider });
-    const viewersStrong = makeEl('strong', { textContent: String(viewers) });
-    const body = makeEl('div', { class: 'ar-body' });
-    body.appendChild(raiderStrong);
-    body.appendChild(document.createTextNode(' ha intentado hacer una raid con '));
-    body.appendChild(viewersStrong);
-    body.appendChild(document.createTextNode(` espectador${suffix}.`));
-
-    const footer = makeEl('div', { class: 'ar-footer', textContent: 'La redirección automática ha sido bloqueada.' });
-
-    const el = makeEl('div', { id: '__anti-raid-notification__', role: 'alert' }, [header, body, footer]);
+    const body = makeEl('div', { class: 'ar-body', textContent: message });
+    const el = makeEl('div', { id: '__anti-raid-notification__', role: 'alert' }, [header, body]);
 
     document.body.appendChild(el);
     notificationEl = el;
@@ -172,11 +249,21 @@
     }
   }
 
-  function escapeHTML(str) {
-    return String(str).replace(/[&<>"']/g, (c) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])
-    );
-  }
+  // ─── Arranque ─────────────────────────────────────────────────────────────
+  browser.storage.onChanged.addListener((changes) => {
+    if ('enabled' in changes) {
+      enabled = changes.enabled.newValue !== false;
+      scheduleCheck();
+    }
+  });
 
-  console.log('[Anti-Raid] Content script activo en:', window.location.href);
+  browser.storage.local.get('enabled').then((result) => {
+    enabled = result.enabled !== false; // true por defecto
+    scheduleCheck();
+  });
+
+  new MutationObserver(scheduleCheck).observe(document, { childList: true, subtree: true });
+  setInterval(check, 1000); // cubre los cambios de URL que no tocan el DOM
+
+  console.log('[Anti-Raid] Activo en:', window.location.href);
 })();

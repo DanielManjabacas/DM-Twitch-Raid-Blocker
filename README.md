@@ -9,8 +9,7 @@ Publicada en [Firefox Add-ons](https://addons.mozilla.org/addon/dm-twitch-raid-b
 | Ruta | Función |
 |---|---|
 | `manifest.json` | Configuración y permisos (Manifest V2, Firefox 140 o superior) |
-| `content/content.js` | Inyecta `inject.js`, muestra el aviso y guarda los contadores |
-| `inject/inject.js` | Corre en la página: detecta la raid y bloquea la navegación |
+| `content/content.js` | Abandona la raid desde el banner, vuelve atrás si Twitch cambia de canal, muestra el aviso y guarda los contadores |
 | `popup/` | Interruptor y contadores |
 | `icons/` | Iconos |
 
